@@ -18,24 +18,36 @@ fn main() {
     if let Some(pid) = found_pid {
         let args: Vec<String> = env::args().skip(1).collect();
 
-        println!("Found VS Code session (PID: {}). Launching Windows Terminal (wt.exe)...", pid);
-        let mut cmd = Command::new("wt.exe");
-        
-        if env::var("GEMINI_RUN_HEADLESS").is_ok() {
-            cmd.arg("-w").arg("hidden");
-        }
-        if let Ok(title) = env::var("GEMINI_RUN_WT_TITLE") {
-            cmd.arg("--title").arg(title);
-        }
-        cmd.arg("-d").arg(".");
-        cmd.env("GEMINI_CLI_IDE_PID", pid);
-        
-        let target_cmd = env::var("GEMINI_RUN_TARGET_CMD").unwrap_or_else(|_| "gemini.cmd".to_string());
-        cmd.arg(&target_cmd);
-        
-        if !args.is_empty() {
-            cmd.args(&args);
-        }
+        let mut cmd = if env::var("GEMINI_RUN_TEST_PTY").is_ok() {
+            println!("[TEST MODE] Launching gemini.cmd directly in current PTY...");
+            let mut c = Command::new("cmd.exe");
+            c.arg("/c").arg("gemini.cmd");
+            c.env("GEMINI_CLI_IDE_PID", pid);
+            if !args.is_empty() {
+                c.args(&args);
+            }
+            c
+        } else {
+            println!("Found VS Code session (PID: {}). Launching Windows Terminal (wt.exe)...", pid);
+            let mut c = Command::new("wt.exe");
+            
+            if env::var("GEMINI_RUN_HEADLESS").is_ok() {
+                c.arg("-w").arg("hidden");
+            }
+            if let Ok(title) = env::var("GEMINI_RUN_WT_TITLE") {
+                c.arg("--title").arg(title);
+            }
+            c.arg("-d").arg(".");
+            c.env("GEMINI_CLI_IDE_PID", pid);
+            
+            let target_cmd = env::var("GEMINI_RUN_TARGET_CMD").unwrap_or_else(|_| "gemini.cmd".to_string());
+            c.arg(&target_cmd);
+            
+            if !args.is_empty() {
+                c.args(&args);
+            }
+            c
+        };
 
         let status = cmd.status();
 

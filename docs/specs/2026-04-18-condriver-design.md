@@ -13,7 +13,7 @@ The orchestrator mode is activated via the `--link` flag. It uses a standard `--
 ### Flags:
 *   `--link` (Short: `-l`): Activates the `condriver` mode.
 *   `--quiet` (Short: `-q`): Silences launcher-specific status messages.
-*   `--log:<target>[:<param>]`: MSFT-style logging configuration.
+*   `--log:<target>[:<param>]`: structured colon-delimited logging configuration.
     *   `--log:console`: Echoes the clean `screen_telemetry` to the current terminal.
     *   `--log:file:<path>`: Streams clean text to a specified file.
     *   `--log:memory`: Maintains the last N lines in a ring buffer for programmatic access.
@@ -64,11 +64,12 @@ The driver provides a synchronous-feeling API for the orchestrator logic.
 
 ## 5. Implementation Strategy
 
-1.  **Orchestration:** The runner will manually spawn `OpenConsole.exe` using `std::process::Command`, passing the handles for `remote_input` and `raw_vt_output` via standard `--server` and `--signal` flags, plus our custom `--test-hook-pipe` for `screen_telemetry`.
+1.  **Low-Level Orchestration:** The runner will bypass high-level process wrappers and natively spawn `OpenConsole.exe` using the Win32 `CreateProcessW` API.
+    *   *Rationale:* This provides direct access to `STARTUPINFOEXW` and the `PROC_THREAD_ATTRIBUTE_LIST`. It allows for "official" ConPTY handle injection and precise control over process security and inheritance, ensuring parity with the Microsoft production C++ stack.
 2.  **C++ Hook:** Requires a companion change in the terminal repository to implement the `--test-hook-pipe` argument and `TextBuffer` extraction logic.
 3.  **Real-time Echo:** To maintain a "native" feel, `raw_vt_output` will be streamed directly to `stdout` while logic happens in the background.
 
 ## 6. Testing Plan
 *   **Unit Tests:** Verify the structured CLI parser.
 *   **E2E Test:** A new "White-Box" test that spawns the driver and asserts on the `screen_telemetry` data for a successful connection.
-ul connection.
+

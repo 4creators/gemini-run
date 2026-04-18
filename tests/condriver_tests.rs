@@ -214,3 +214,58 @@ fn test_logging_to_file() {
     assert!(contents.contains("persisted-data"));
     let _ = std::fs::remove_file(&temp_log);
 }
+
+#[test]
+fn test_wait_for_idle_timeout() {
+    let (read_end, _write_end) = ConDriver::create_inheritable_pipe().unwrap();
+    let mut driver = ConDriver {
+        process_handle: HANDLE::default(),
+        thread_handle: HANDLE::default(),
+        remote_input: std::fs::File::open("NUL").unwrap(),
+        raw_vt_output: std::fs::File::open("NUL").unwrap(),
+        screen_telemetry: read_end,
+        log_targets: vec![],
+        internal_accumulator: String::new(),
+        memory_log: vec![],
+    };
+
+    // Never write the prompt to simulate a timeout
+    let result = driver.wait_for_idle("> $", Duration::from_millis(500));
+    assert!(result.is_err());
+    assert_eq!(result.err().unwrap().kind(), std::io::ErrorKind::TimedOut);
+}
+
+#[test]
+fn test_output_drainer_functionality() {
+    let (read_end, mut write_end) = ConDriver::create_inheritable_pipe().unwrap();
+    let driver = ConDriver {
+        process_handle: HANDLE::default(),
+        thread_handle: HANDLE::default(),
+        remote_input: std::fs::File::open("NUL").unwrap(),
+        raw_vt_output: read_end,
+        screen_telemetry: std::fs::File::open("NUL").unwrap(),
+        log_targets: vec![],
+        internal_accumulator: String::new(),
+        memory_log: vec![],
+    };
+
+    driver.spawn_output_drainer();
+
+    // If the drainer works, it will continually read what we write. 
+    // We write a large amount of data (100KB) which exceeds the standard Windows pipe buffer size (4KB-64KB).
+    // If the background thread wasn't draining, this write_all would block forever.
+    let big_data = vec![0u8; 100_000];
+    
+    // We do this in a thread with a timeout just in case it *does* hang, so our test suite doesn't freeze.
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let res = write_end.write_all(&big_data);
+        let _ = write_end.flush();
+        let _ = tx.send(res);
+    });
+
+    let result = rx.recv_timeout(Duration::from_secs(5));
+    assert!(result.is_ok(), "Drainer thread failed to consume the data in time, pipe blocked!");
+    assert!(result.unwrap().is_ok(), "Writing to the pipe failed");
+}
+

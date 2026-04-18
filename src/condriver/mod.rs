@@ -164,39 +164,56 @@ impl ConDriver {
                 return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "Timeout waiting for prompt"));
             }
 
-            match self.screen_telemetry.read(&mut buffer) {
-                Ok(0) => break,
-                Ok(n) => {
-                    let chunk = String::from_utf8_lossy(&buffer[..n]).to_string();
-                    
-                    // Dispatch to log_targets
-                    for target in &self.log_targets {
-                        match target {
-                            crate::condriver::args::LogTarget::Console => {
-                                print!("{}", chunk);
-                                let _ = std::io::stdout().flush();
-                            }
-                            crate::condriver::args::LogTarget::File(path) => {
-                                if let Ok(mut file) = std::fs::OpenOptions::new().append(true).create(true).open(path) {
-                                    let _ = file.write_all(chunk.as_bytes());
+            let mut bytes_avail = 0;
+            let peek_result = unsafe {
+                windows::Win32::System::Pipes::PeekNamedPipe(
+                    HANDLE(self.screen_telemetry.as_raw_handle() as *mut _),
+                    None,
+                    0,
+                    None,
+                    Some(&mut bytes_avail),
+                    None,
+                )
+            };
+
+            if peek_result.is_ok() && bytes_avail > 0 {
+                match self.screen_telemetry.read(&mut buffer) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        let chunk = String::from_utf8_lossy(&buffer[..n]).to_string();
+                        
+                        // Dispatch to log_targets
+                        for target in &self.log_targets {
+                            match target {
+                                crate::condriver::args::LogTarget::Console => {
+                                    print!("{}", chunk);
+                                    let _ = std::io::stdout().flush();
+                                }
+                                crate::condriver::args::LogTarget::File(path) => {
+                                    if let Ok(mut file) = std::fs::OpenOptions::new().append(true).create(true).open(path) {
+                                        let _ = file.write_all(chunk.as_bytes());
+                                    }
+                                }
+                                crate::condriver::args::LogTarget::Memory(_) => {
+                                    self.memory_log.push(chunk.clone());
                                 }
                             }
-                            crate::condriver::args::LogTarget::Memory(_) => {
-                                self.memory_log.push(chunk.clone());
-                            }
+                        }
+
+                        self.internal_accumulator.push_str(&chunk);
+
+                        if re.is_match(&self.internal_accumulator) {
+                            return Ok(self.internal_accumulator.clone());
                         }
                     }
-
-                    self.internal_accumulator.push_str(&chunk);
-
-                    if re.is_match(&self.internal_accumulator) {
-                        return Ok(self.internal_accumulator.clone());
-                    }
+                    Err(e) => return Err(e),
                 }
-                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    thread::sleep(Duration::from_millis(10));
-                }
-                Err(e) => return Err(e),
+            } else if peek_result.is_ok() {
+                // No bytes available, wait a bit and check again
+                thread::sleep(Duration::from_millis(10));
+            } else {
+                // Pipe closed or error
+                break;
             }
         }
 

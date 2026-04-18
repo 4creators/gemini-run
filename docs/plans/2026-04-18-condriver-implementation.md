@@ -16,41 +16,9 @@
 - Create: `src/condriver/args.rs`
 - Modify: `src/lib.rs` (to export the module)
 
-- [ ] **Step 1: Define LogTarget and Parser logic**
-```rust
-#[derive(Debug, PartialEq, Clone)]
-pub enum LogTarget {
-    Console,
-    File(String),
-    Memory(usize),
-}
-
-pub fn parse_log_flag(val: &str) -> Result<LogTarget, String> {
-    let parts: Vec<&str> = val.split(':').collect();
-    match parts.get(0) {
-        Some(&"console") => Ok(LogTarget::Console),
-        Some(&"file") => {
-            let path = parts.get(1).ok_or("Log target 'file' requires a path")?;
-            Ok(LogTarget::File(path.to_string()))
-        },
-        Some(&"memory") => {
-            let size = parts.get(1).unwrap_or(&"100").parse().map_err(|_| "Invalid memory size")?;
-            Ok(LogTarget::Memory(size))
-        },
-        _ => Err(format!("Unknown log target: {}", val)),
-    }
-}
-```
-
-- [ ] **Step 2: Add Unit Tests for Parser**
-Run: `cargo test`
-Expected: Success for console, file with path, and memory with/without size.
-
-- [ ] **Step 3: Commit**
-```bash
-git add src/condriver/args.rs
-git commit -m "feat(condriver): add MSFT-style log flag parser"
-```
+- [x] **Step 1: Define LogTarget and Parser logic**
+- [x] **Step 2: Add Unit Tests for Parser**
+- [x] **Step 3: Commit**
 
 ---
 
@@ -60,27 +28,10 @@ git commit -m "feat(condriver): add MSFT-style log flag parser"
 - Create: `src/condriver/mod.rs`
 - Modify: `src/lib.rs`
 
-- [ ] **Step 1: Define the ConDriver struct and Pipe setup**
-```rust
-pub struct ConDriver {
-    process: std::process::Child,
-    remote_input: std::fs::File,
-    raw_vt_output: std::fs::File,
-    screen_telemetry: std::fs::File, // Named Pipe
-    log_targets: Vec<LogTarget>,
-}
-```
-
-- [ ] **Step 2: Implement Anonymous Pipe helpers**
-Use `winapi` or `std::os::windows::io` to create pairs of anonymous pipes for standard ConPTY I/O.
-
-- [ ] **Step 3: Implement Named Pipe Server for screen_telemetry**
-The orchestrator must create `\\.\pipe\terminal-telemetry-<pid>` and wait for `OpenConsole.exe` to connect.
-
-- [ ] **Step 4: Commit**
-```bash
-git commit -m "feat(condriver): implement pipe infrastructure and struct definition"
-```
+- [x] **Step 1: Define the ConDriver struct and Pipe setup**
+- [x] **Step 2: Implement Anonymous Pipe helpers**
+- [x] **Step 3: Implement Named Pipe Server for screen_telemetry**
+- [x] **Step 4: Commit**
 
 ---
 
@@ -89,27 +40,9 @@ git commit -m "feat(condriver): implement pipe infrastructure and struct definit
 **Files:**
 - Modify: `src/condriver/mod.rs`
 
-- [ ] **Step 1: Implement ConDriver::spawn**
-```rust
-pub fn spawn(target_cmd: &str, args: Vec<String>, log_targets: Vec<LogTarget>) -> Result<Self> {
-    // 1. Create pipes
-    // 2. Format OpenConsole.exe command line:
-    // --headless --server <in_handle> --signal <out_handle> --test-hook-pipe <pipe_name> -- <target_cmd>
-    // 3. Spawn process
-}
-```
-
-- [ ] **Step 2: Implement Keystroke logic**
-```rust
-pub fn send_keystroke(&mut self, data: &[u8]) -> std::io::Result<()> {
-    self.remote_input.write_all(data)
-}
-```
-
-- [ ] **Step 3: Commit**
-```bash
-git commit -m "feat(condriver): implement process spawning and keystroke transmission"
-```
+- [x] **Step 1: Implement ConDriver::spawn**
+- [x] **Step 2: Implement Keystroke logic**
+- [x] **Step 3: Commit**
 
 ---
 
@@ -118,36 +51,30 @@ git commit -m "feat(condriver): implement process spawning and keystroke transmi
 **Files:**
 - Modify: `src/condriver/mod.rs`
 
-- [ ] **Step 1: Implement wait_for_idle**
-Create a loop that reads `screen_telemetry`. It must:
-1. Print to `stdout` if `LogTarget::Console` is active.
-2. Accumulate text into a buffer.
-3. Use a regex to check if the end of the buffer matches the prompt.
-
-- [ ] **Step 2: Implement raw_vt_output draining**
-Spawn a background thread or use non-blocking I/O to ensure `raw_vt_output` is constantly drained to prevent process blocking.
-
-- [ ] **Step 3: Commit**
-```bash
-git commit -m "feat(condriver): add prompt detection and output draining logic"
-```
+- [x] **Step 1: Implement wait_for_idle**
+- [x] **Step 2: Implement raw_vt_output draining**
+- [x] **Step 3: Commit**
 
 ---
 
 ### Task 5: CLI Integration
 
 **Files:**
-- Modify: `src/main.rs`
+- Create: `src/condriver/cli.rs` (extracted from `main.rs`)
+- Modify: `src/main.rs`, `tests/condriver_tests.rs`
 
-- [ ] **Step 1: Add clap flags**
-Add `--link`, `--quiet`, and the logging flags to the parser.
-
-- [ ] **Step 2: Implement Orchestrator Branch**
+- [ ] **Step 1: Define CLI struct with clap**                           [ ] tests written, [ ] tests passing
+- [ ] **Step 2: Implement option: `--link` (`-l`)**                     [ ] tests written, [ ] tests passing
+- [ ] **Step 3: Implement option: `--quiet` (`-q`)**                    [ ] tests written, [ ] tests passing
+- [ ] **Step 4: Implement option: `--log` with multiple targets**       [ ] tests written, [ ] tests passing
+- [ ] **Step 5: Implement mapping of `--log:target` to `--log=target`** [ ] tests written, [ ] tests passing
+- [ ] **Step 6: Implement Orchestrator Branch in `main.rs`**            [ ] tests written, [ ] tests passing
 If `--link` is present, instead of launching `wt.exe`, instantiate `ConDriver` and execute the provided commands.
 
-- [ ] **Step 3: Commit**
+- [ ] **Step 7: Commit**
 ```bash
-git commit -m "feat: integrate condriver mode into the main CLI"
+git add Cargo.toml src/condriver/args.rs src/condriver/mod.rs src/condriver/cli.rs src/main.rs tests/condriver_tests.rs
+git commit -m "feat: implement condriver infrastructure, CLI integration, and process orchestration"
 ```
 
 ---
@@ -157,7 +84,7 @@ git commit -m "feat: integrate condriver mode into the main CLI"
 **Files:**
 - Create: `tests/whitebox_test.rs`
 
-- [ ] **Step 1: Write the test**
+- [ ] **Step 1: Write the test**                                        [ ] tests written, [ ] tests passing
 The test should spawn the runner with `--link -q -- -i`, send interactive commands, and assert that the clean telemetry contains the expected status.
 
 - [ ] **Step 2: Run and verify**
@@ -166,5 +93,6 @@ Expected: PASS with clean text output.
 
 - [ ] **Step 3: Commit**
 ```bash
+git add tests/whitebox_test.rs
 git commit -m "test: add E2E white-box test for condriver orchestration"
 ```

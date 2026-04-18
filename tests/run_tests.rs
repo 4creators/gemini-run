@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright © 2026 Jacek Błaszczyński
 
-use gemini_run::{find_ide_pid, normalize_path};
+use run_driver::{find_ide_pid, normalize_path};
 use std::env;
 use std::fs;
 
@@ -73,7 +73,7 @@ fn test_conpty_sideload_verification() {
     use sysinfo::System;
 
     // Sideload DLLs into target/debug/deps
-    let mut target_dir = std::env::current_exe().unwrap();
+    let target_dir = std::env::current_exe().unwrap();
     let test_runner_dir = target_dir.parent().unwrap().to_path_buf();
     
     let terminal_dir = std::path::PathBuf::from(r"C:\bin\x64\wterm\terminal-1.24.10621.0");
@@ -94,7 +94,7 @@ fn test_conpty_sideload_verification() {
         pixel_height: 0,
     }).unwrap();
 
-    let mut cmd = CommandBuilder::new("cmd.exe");
+    let cmd = CommandBuilder::new("cmd.exe");
     let mut _child = pair.slave.spawn_command(cmd).unwrap();
 
     println!("PTY created. Sleeping for 2 seconds to let host spawn...");

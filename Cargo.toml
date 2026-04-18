@@ -16,6 +16,10 @@ clap = { version = "4.6.1", features = ["derive"] }
 portable-pty = "0.9.0"
 sysinfo = "0.30"
 
+[lib]
+name = "run_driver"
+path = "src/lib.rs"
+
 [[bin]]
 name = "gemini-run"
 path = "src/main.rs"

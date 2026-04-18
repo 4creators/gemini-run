@@ -1,11 +1,11 @@
-# Design Spec: `condriver` (Console Driver) Module
+﻿# Design Spec: `condriver` (Console Driver) Module
 
 **Status:** Draft
 **Date:** 2026-04-18
-**Author:** Jacek Błaszczyński & Gemini CLI
+**Author:** Jacek BÅ‚aszczyÅ„ski & Gemini CLI
 
 ## 1. Goal
-Implement a robust, programmatic "driver" for the target CLI application that allows the runner to act as an orchestrator. This module will bypass the limitations of standard ConPTY by leveraging a custom "white-box" hook into the Windows Terminal `TextBuffer`.
+Implement a robust, programmatic "driver" for the target CLI application that allows ConDriver - Console Driver to act as an orchestrator. This module will bypass the limitations of standard ConPTY by leveraging a custom "white-box" hook into the Windows Terminal `TextBuffer`.
 
 ## 2. CLI Interface
 The orchestrator mode is activated via the `--link` flag. It uses a standard `--` delimiter to separate launcher arguments from the driven application's arguments.
@@ -20,7 +20,7 @@ The orchestrator mode is activated via the `--link` flag. It uses a standard `--
 
 ### Example Usage:
 ```bash
-runner --link --log:console --log:file:session.log -q -- -i --model flash
+condriver --link --log:console --log:file:session.log -q -- -i --model flash
 ```
 
 ## 3. Architecture & Components
@@ -64,7 +64,7 @@ The driver provides a synchronous-feeling API for the orchestrator logic.
 
 ## 5. Implementation Strategy
 
-1.  **Low-Level Orchestration:** The runner will bypass high-level process wrappers and natively spawn `OpenConsole.exe` using the Win32 `CreateProcessW` API.
+1.  **Low-Level Orchestration:** ConDriver will bypass high-level process wrappers and natively spawn `OpenConsole.exe` using the Win32 `CreateProcessW` API.
     *   *Rationale:* This provides direct access to `STARTUPINFOEXW` and the `PROC_THREAD_ATTRIBUTE_LIST`. It allows for "official" ConPTY handle injection and precise control over process security and inheritance, ensuring parity with the Microsoft production C++ stack.
 2.  **C++ Hook:** Requires a companion change in the terminal repository to implement the `--test-hook-pipe` argument and `TextBuffer` extraction logic.
 3.  **Real-time Echo:** To maintain a "native" feel, `raw_vt_output` will be streamed directly to `stdout` while logic happens in the background.

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright © 2026 Jacek Błaszczyński
+
 #[derive(Debug, PartialEq, Clone)]
 pub enum LogTarget {
     Console,
@@ -6,7 +9,7 @@ pub enum LogTarget {
 }
 
 pub fn parse_log_flag(val: &str) -> Result<LogTarget, String> {
-    let parts: Vec<&str> = val.splitn(3, ':').collect();
+    let parts: Vec<&str> = val.splitn(2, '=').collect();
     match parts[0] {
         "console" => {
             if parts.len() > 1 {
@@ -18,12 +21,8 @@ pub fn parse_log_flag(val: &str) -> Result<LogTarget, String> {
             if parts.len() < 2 || parts[1].is_empty() {
                 return Err(format!("'file' target requires a path: {}", val));
             }
-            // For file paths on Windows, they might contain colons (e.g., C:\...)
-            if parts.len() == 3 {
-                Ok(LogTarget::File(format!("{}:{}", parts[1], parts[2])))
-            } else {
-                Ok(LogTarget::File(parts[1].to_string()))
-            }
+            // Because we split on '=', Windows drive letters are perfectly safe!
+            Ok(LogTarget::File(parts[1].to_string()))
         }
         "memory" => {
             if parts.len() == 1 {
@@ -51,11 +50,11 @@ mod tests {
     #[test]
     fn test_parse_file() {
         assert_eq!(
-            parse_log_flag("file:C:\\logs\\test.log").unwrap(),
+            parse_log_flag("file=C:\\logs\\test.log").unwrap(),
             LogTarget::File("C:\\logs\\test.log".to_string())
         );
         assert_eq!(
-            parse_log_flag("file:test.log").unwrap(),
+            parse_log_flag("file=test.log").unwrap(),
             LogTarget::File("test.log".to_string())
         );
     }
@@ -63,15 +62,15 @@ mod tests {
     #[test]
     fn test_parse_memory() {
         assert_eq!(parse_log_flag("memory").unwrap(), LogTarget::Memory(100));
-        assert_eq!(parse_log_flag("memory:500").unwrap(), LogTarget::Memory(500));
+        assert_eq!(parse_log_flag("memory=500").unwrap(), LogTarget::Memory(500));
     }
 
     #[test]
     fn test_parse_errors() {
         assert!(parse_log_flag("unknown").is_err());
         assert!(parse_log_flag("file").is_err());
-        assert!(parse_log_flag("file:").is_err());
-        assert!(parse_log_flag("memory:abc").is_err());
-        assert!(parse_log_flag("console:something").is_err());
+        assert!(parse_log_flag("file=").is_err());
+        assert!(parse_log_flag("memory=abc").is_err());
+        assert!(parse_log_flag("console=something").is_err());
     }
 }

@@ -1,4 +1,5 @@
 pub mod args;
+pub mod cli;
 
 use std::fs::File;
 use std::io::{Read, Write};

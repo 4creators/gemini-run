@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright © 2026 Jacek Błaszczyński
 
-use gemini_run::condriver::ConDriver;
+use run_driver::condriver::ConDriver;
 use std::io::{Read, Write};
 use std::os::windows::io::AsRawHandle;
 use std::time::Duration;
@@ -171,7 +171,7 @@ fn test_logging_to_memory() {
         remote_input: std::fs::File::open("NUL").unwrap(),
         raw_vt_output: std::fs::File::open("NUL").unwrap(),
         screen_telemetry: read_end,
-        log_targets: vec![gemini_run::condriver::args::LogTarget::Memory(100)],
+        log_targets: vec![run_driver::condriver::args::LogTarget::Memory(100)],
         internal_accumulator: String::new(),
         memory_log: vec![],
     };
@@ -198,7 +198,7 @@ fn test_logging_to_file() {
         remote_input: std::fs::File::open("NUL").unwrap(),
         raw_vt_output: std::fs::File::open("NUL").unwrap(),
         screen_telemetry: read_end,
-        log_targets: vec![gemini_run::condriver::args::LogTarget::File(temp_log.to_string_lossy().to_string())],
+        log_targets: vec![run_driver::condriver::args::LogTarget::File(temp_log.to_string_lossy().to_string())],
         internal_accumulator: String::new(),
         memory_log: vec![],
     };
@@ -214,6 +214,145 @@ fn test_logging_to_file() {
     assert!(contents.contains("persisted-data"));
     let _ = std::fs::remove_file(&temp_log);
 }
+
+#[test]
+fn test_cli_short_version_output() {
+    use run_driver::condriver::cli::Cli;
+    use clap::CommandFactory;
+
+    let version_output = Cli::command().render_version().to_string();
+    let current_cargo_version = env!("CARGO_PKG_VERSION");
+    
+    assert!(
+        version_output.contains(current_cargo_version), 
+        "Short CLI version '{}' did not contain Cargo version '{}'", 
+        version_output, 
+        current_cargo_version
+    );
+}
+
+#[test]
+fn test_cli_long_version_output() {
+    use run_driver::condriver::cli::Cli;
+    use clap::CommandFactory;
+
+    let long_version_output = Cli::command().render_long_version().to_string();
+    let current_cargo_version = env!("CARGO_PKG_VERSION");
+    let current_git_hash = env!("GIT_HASH");
+    
+    assert!(
+        long_version_output.contains(current_cargo_version) && long_version_output.contains(current_git_hash), 
+        "Long CLI version '{}' did not contain '{}' and '{}'", 
+        long_version_output, 
+        current_cargo_version,
+        current_git_hash
+    );
+}
+
+#[test]
+fn test_cli_help_detailed() {
+    use run_driver::condriver::cli::Cli;
+    use clap::CommandFactory;
+
+    let help = Cli::command().render_help().to_string();
+    assert!(help.contains("ConDriver - Console Driver"));
+    assert!(help.contains("Copyright © 2026 Jacek Błaszczyński"));
+    assert!(help.contains("-l, --link"));
+    assert!(help.contains("-q, --quiet"));
+    assert!(help.contains("--log <LOG>"));
+    assert!(help.contains("-c, --command <COMMAND>"));
+    assert!(help.contains("-s, --script <SCRIPT>"));
+    assert!(help.contains("[-- <ARGS>...]"));
+}
+
+#[test]
+fn test_cli_parse_orchestration_flags() {
+    use run_driver::condriver::cli::Cli;
+    use clap::Parser;
+    
+    let args = vec![
+        "prog", 
+        "--command", "status", 
+        "--command", "exit", 
+        "--script", "init.txt"
+    ];
+    let config = Cli::try_parse_from(args).unwrap();
+    assert_eq!(config.command, vec!["status".to_string(), "exit".to_string()]);
+    assert_eq!(config.script, Some("init.txt".to_string()));
+}
+
+#[test]
+fn test_cli_help_and_version() {
+    use run_driver::condriver::cli::Cli;
+    use clap::Parser;
+
+    // Verify help trigger
+    let res_help = Cli::try_parse_from(vec!["prog", "--help"]);
+    assert!(res_help.is_err());
+    assert_eq!(res_help.unwrap_err().kind(), clap::error::ErrorKind::DisplayHelp);
+
+    // Verify version trigger
+    let res_ver = Cli::try_parse_from(vec!["prog", "--version"]);
+    assert!(res_ver.is_err());
+    assert_eq!(res_ver.unwrap_err().kind(), clap::error::ErrorKind::DisplayVersion);
+}
+
+#[test]
+fn test_cli_parse_link_short_and_long() {
+    use run_driver::condriver::cli::Cli;
+    use clap::Parser;
+    
+    let args_long = vec!["prog", "--link"];
+    let config_long = Cli::try_parse_from(args_long).unwrap();
+    assert!(config_long.link);
+
+    let args_short = vec!["prog", "-l"];
+    let config_short = Cli::try_parse_from(args_short).unwrap();
+    assert!(config_short.link);
+}
+
+#[test]
+fn test_cli_parse_quiet() {
+    use run_driver::condriver::cli::Cli;
+    use clap::Parser;
+    
+    let args = vec!["prog", "-q"];
+    let config = Cli::try_parse_from(args).unwrap();
+    assert!(config.quiet);
+}
+
+#[test]
+fn test_cli_parse_complex_logging() {
+    use run_driver::condriver::cli::Cli;
+    use run_driver::condriver::args::LogTarget;
+    use clap::Parser;
+    
+    // Simulate pre-processed args (main.rs replaces ':' with '=')
+    let args = vec![
+        "prog",
+        "--log=console", 
+        "--log=file=C:\\temp\\test.log",
+        "--log=memory=500"
+    ];
+    let config = Cli::try_parse_from(args).unwrap();
+    assert_eq!(config.log.len(), 3);
+    assert_eq!(config.log[0], LogTarget::Console);
+    assert_eq!(config.log[1], LogTarget::File("C:\\temp\\test.log".to_string()));
+    assert_eq!(config.log[2], LogTarget::Memory(500));
+}
+
+#[test]
+fn test_cli_parse_trailing_args() {
+    use run_driver::condriver::cli::Cli;
+    use clap::Parser;
+    
+    // With -- delimiter
+    let args1 = vec!["prog", "--link", "--", "-i", "--model", "flash"];
+    let config1 = Cli::try_parse_from(args1).unwrap();
+    assert!(config1.link);
+    assert_eq!(config1.args, vec!["-i".to_string(), "--model".to_string(), "flash".to_string()]);
+}
+
 
 #[test]
 fn test_wait_for_idle_timeout() {

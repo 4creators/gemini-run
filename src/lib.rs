@@ -4,6 +4,8 @@
 use std::fs;
 use std::path::Path;
 
+pub mod condriver;
+
 pub fn normalize_path(path: &str) -> String {
     path.trim_end_matches(&['\\', '/'][..]).replace('\\', "/").to_lowercase()
 }

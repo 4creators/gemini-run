@@ -1,8 +1,12 @@
 pub mod args;
 
 use std::fs::File;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::os::windows::io::{AsRawHandle, FromRawHandle};
+use std::thread;
+use std::time::{Duration, Instant};
+use regex::Regex;
+
 use windows::Win32::Foundation::{BOOL, HANDLE, CloseHandle};
 use windows::Win32::Security::SECURITY_ATTRIBUTES;
 use windows::Win32::Storage::FileSystem::PIPE_ACCESS_INBOUND;
@@ -27,6 +31,8 @@ pub struct ConDriver {
     pub raw_vt_output: std::fs::File,
     pub screen_telemetry: std::fs::File,
     pub log_targets: Vec<crate::condriver::args::LogTarget>,
+    pub internal_accumulator: String,
+    pub memory_log: Vec<String>,
 }
 
 impl ConDriver {
@@ -105,15 +111,96 @@ impl ConDriver {
             
             DeleteProcThreadAttributeList(lp_attribute_list);
 
-            Ok(Self {
+            let driver = Self {
                 process_handle: pi.hProcess,
                 thread_handle: pi.hThread,
                 remote_input: input_write,
                 raw_vt_output: output_read,
                 screen_telemetry: telemetry_read,
                 log_targets,
-            })
+                internal_accumulator: String::new(),
+                memory_log: Vec::new(),
+            };
+
+            driver.spawn_output_drainer();
+
+            Ok(driver)
         }
+    }
+
+    /// Spawns a background thread that continuously reads from raw_vt_output
+    /// and writes it to std::io::stdout (only if LogTarget::Console is active)
+    /// to prevent the child process from blocking.
+    pub fn spawn_output_drainer(&self) {
+        let mut output = self.raw_vt_output.try_clone().expect("Failed to clone raw_vt_output");
+        let has_console = self.log_targets.contains(&crate::condriver::args::LogTarget::Console);
+        
+        thread::spawn(move || {
+            let mut buffer = [0u8; 4096];
+            loop {
+                match output.read(&mut buffer) {
+                    Ok(0) => break, // EOF
+                    Ok(n) => {
+                        if has_console {
+                            let _ = std::io::stdout().write_all(&buffer[..n]);
+                            let _ = std::io::stdout().flush();
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+    }
+
+    /// Waits for the prompt to appear in the screen telemetry.
+    pub fn wait_for_idle(&mut self, prompt_regex: &str, timeout: Duration) -> std::io::Result<String> {
+        let start = Instant::now();
+        let re = Regex::new(prompt_regex)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, format!("Invalid regex: {}", e)))?;
+        let mut buffer = [0u8; 4096];
+
+        loop {
+            if start.elapsed() >= timeout {
+                return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "Timeout waiting for prompt"));
+            }
+
+            match self.screen_telemetry.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(n) => {
+                    let chunk = String::from_utf8_lossy(&buffer[..n]).to_string();
+                    
+                    // Dispatch to log_targets
+                    for target in &self.log_targets {
+                        match target {
+                            crate::condriver::args::LogTarget::Console => {
+                                print!("{}", chunk);
+                                let _ = std::io::stdout().flush();
+                            }
+                            crate::condriver::args::LogTarget::File(path) => {
+                                if let Ok(mut file) = std::fs::OpenOptions::new().append(true).create(true).open(path) {
+                                    let _ = file.write_all(chunk.as_bytes());
+                                }
+                            }
+                            crate::condriver::args::LogTarget::Memory(_) => {
+                                self.memory_log.push(chunk.clone());
+                            }
+                        }
+                    }
+
+                    self.internal_accumulator.push_str(&chunk);
+
+                    if re.is_match(&self.internal_accumulator) {
+                        return Ok(self.internal_accumulator.clone());
+                    }
+                }
+                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    thread::sleep(Duration::from_millis(10));
+                }
+                Err(e) => return Err(e),
+            }
+        }
+
+        Ok(self.internal_accumulator.clone())
     }
 
     /// Internal helper to format the command line for OpenConsole.exe

@@ -4,6 +4,7 @@
 use gemini_run::condriver::ConDriver;
 use std::io::{Read, Write};
 use std::os::windows::io::AsRawHandle;
+use std::time::Duration;
 use windows::Win32::Foundation::{HANDLE, GetHandleInformation, HANDLE_FLAG_INHERIT};
 
 #[test]
@@ -49,7 +50,6 @@ fn test_command_line_formatting() {
 fn test_keystroke_pipe_flow() {
     let (read_end, write_end) = ConDriver::create_inheritable_pipe().unwrap();
     
-    // Create a ConDriver instance with dummy handles but real pipes
     let mut driver = ConDriver {
         process_handle: HANDLE::default(),
         thread_handle: HANDLE::default(),
@@ -57,6 +57,8 @@ fn test_keystroke_pipe_flow() {
         raw_vt_output: std::fs::File::open("NUL").unwrap(),
         screen_telemetry: std::fs::File::open("NUL").unwrap(),
         log_targets: vec![],
+        internal_accumulator: String::new(),
+        memory_log: vec![],
     };
 
     driver.send_keystroke(b"hello\x19").unwrap();
@@ -86,6 +88,8 @@ fn test_handle_lifecycle_on_drop() {
             raw_vt_output: std::fs::File::open("NUL").unwrap(),
             screen_telemetry: std::fs::File::open("NUL").unwrap(),
             log_targets: vec![],
+            internal_accumulator: String::new(),
+            memory_log: vec![],
         };
         
         let mut flags = 0u32;
@@ -94,10 +98,119 @@ fn test_handle_lifecycle_on_drop() {
         }
     }
 
-    // After drop, the handle must be closed
     let mut flags = 0u32;
     unsafe {
         let success = GetHandleInformation(HANDLE(raw_handle as *mut _), &mut flags);
         assert!(success.is_err(), "Handle should be invalid (closed) after driver is dropped");
     }
+}
+
+#[test]
+fn test_prompt_detection_success() {
+    let (read_end, mut write_end) = ConDriver::create_inheritable_pipe().unwrap();
+    let mut driver = ConDriver {
+        process_handle: HANDLE::default(),
+        thread_handle: HANDLE::default(),
+        remote_input: std::fs::File::open("NUL").unwrap(),
+        raw_vt_output: std::fs::File::open("NUL").unwrap(),
+        screen_telemetry: read_end,
+        log_targets: vec![],
+        internal_accumulator: String::new(),
+        memory_log: vec![],
+    };
+
+    // Simulate target-cli sending text then a prompt
+    write_end.write_all(b"Welcome\n> ").unwrap();
+    write_end.flush().unwrap();
+    // Close the write end to send EOF after the data, so wait_for_idle doesn't block forever if it misses the regex
+    drop(write_end);
+
+    let result = driver.wait_for_idle("> $", Duration::from_secs(2));
+    assert!(result.is_ok());
+    assert_eq!(result.unwrap(), "Welcome\n> ");
+}
+
+#[test]
+fn test_wait_for_idle_multi_part_read() {
+    let (read_end, mut write_end) = ConDriver::create_inheritable_pipe().unwrap();
+    let mut driver = ConDriver {
+        process_handle: HANDLE::default(),
+        thread_handle: HANDLE::default(),
+        remote_input: std::fs::File::open("NUL").unwrap(),
+        raw_vt_output: std::fs::File::open("NUL").unwrap(),
+        screen_telemetry: read_end,
+        log_targets: vec![],
+        internal_accumulator: String::new(),
+        memory_log: vec![],
+    };
+
+    write_end.write_all(b"Part 1... ").unwrap();
+    write_end.flush().unwrap();
+    
+    // The prompt only appears in the second chunk
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        let _ = write_end.write_all(b"Part 2\nPROMPT> ");
+        let _ = write_end.flush();
+    });
+
+    let result = driver.wait_for_idle("PROMPT> $", Duration::from_secs(2));
+    assert!(result.is_ok());
+    let output = result.unwrap();
+    assert!(output.contains("Part 1"));
+    assert!(output.contains("Part 2"));
+    assert!(output.ends_with("PROMPT> "));
+}
+
+#[test]
+fn test_logging_to_memory() {
+    let (read_end, mut write_end) = ConDriver::create_inheritable_pipe().unwrap();
+    let mut driver = ConDriver {
+        process_handle: HANDLE::default(),
+        thread_handle: HANDLE::default(),
+        remote_input: std::fs::File::open("NUL").unwrap(),
+        raw_vt_output: std::fs::File::open("NUL").unwrap(),
+        screen_telemetry: read_end,
+        log_targets: vec![gemini_run::condriver::args::LogTarget::Memory(100)],
+        internal_accumulator: String::new(),
+        memory_log: vec![],
+    };
+
+    write_end.write_all(b"data-chunk").unwrap();
+    write_end.write_all(b"DONE").unwrap();
+    write_end.flush().unwrap();
+    drop(write_end);
+
+    let _ = driver.wait_for_idle("DONE$", Duration::from_secs(1));
+    
+    assert!(driver.memory_log.iter().any(|s| s.contains("data-chunk")));
+}
+
+#[test]
+fn test_logging_to_file() {
+    let temp_log = std::env::temp_dir().join("condriver_test_file.log");
+    if temp_log.exists() { std::fs::remove_file(&temp_log).unwrap(); }
+
+    let (read_end, mut write_end) = ConDriver::create_inheritable_pipe().unwrap();
+    let mut driver = ConDriver {
+        process_handle: HANDLE::default(),
+        thread_handle: HANDLE::default(),
+        remote_input: std::fs::File::open("NUL").unwrap(),
+        raw_vt_output: std::fs::File::open("NUL").unwrap(),
+        screen_telemetry: read_end,
+        log_targets: vec![gemini_run::condriver::args::LogTarget::File(temp_log.to_string_lossy().to_string())],
+        internal_accumulator: String::new(),
+        memory_log: vec![],
+    };
+
+    write_end.write_all(b"persisted-data").unwrap();
+    write_end.write_all(b"FIN").unwrap();
+    write_end.flush().unwrap();
+    drop(write_end);
+
+    let _ = driver.wait_for_idle("FIN$", Duration::from_secs(1));
+    
+    let contents = std::fs::read_to_string(&temp_log).unwrap();
+    assert!(contents.contains("persisted-data"));
+    let _ = std::fs::remove_file(&temp_log);
 }

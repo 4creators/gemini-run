@@ -231,7 +231,7 @@ impl ConDriver {
         target_args: &[String],
     ) -> String {
         let mut full_cmd = format!(
-            r#""{}" --headless --server 0x{:x} --signal 0x{:x} --test-hook-pipe {} -- "{}""#,
+            r#""{}" --headless --textMeasurement graphemes --width 277 --height 77 --server 0x{:x} --signal 0x{:x} --driver-pipe {} -- "{}""#,
             exe_path, server_handle, signal_handle, telemetry_pipe, target_cmd
         );
         for arg in target_args {

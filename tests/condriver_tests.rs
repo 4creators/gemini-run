@@ -39,8 +39,13 @@ fn test_command_line_formatting() {
     );
 
     assert!(cmd.contains(r#""C:\bin\open.exe""#));
+    assert!(cmd.contains("--headless"));
+    assert!(cmd.contains("--textMeasurement graphemes"));
+    assert!(cmd.contains("--width 277"));
+    assert!(cmd.contains("--height 77"));
     assert!(cmd.contains("--server 0x123"));
     assert!(cmd.contains("--signal 0x456"));
+    assert!(cmd.contains("--driver-pipe"));
     assert!(cmd.contains("test-pipe"));
     assert!(cmd.contains(r#""target.exe""#));
     assert!(cmd.contains(r#""quoted arg""#));

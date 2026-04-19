@@ -60,7 +60,7 @@ param(
     [System.Collections.IDictionary]$BuildTimings,
     [TimeSpan]$BuildTotalTime,
 
-    [Parameter(ValueFromRemainingArguments=$true)]
+    [Parameter(ValueFromRemainingArguments=$true, Position=0)]
     [string[]]$FilterArgs
 )
 

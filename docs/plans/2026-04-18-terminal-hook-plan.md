@@ -12,33 +12,46 @@
 
 ---
 
-### Task 6.-1: Build and Verify `OpenConsole.exe` Baseline
+### Task 6.0: Parameterized Build and Test Infrastructure
+
+**Status:** Completed
+**Description:** Created a robust, parameterized PowerShell build and test system to orchestrate both the Rust `con-drv` repository and the C++ `terminal` repository side-by-side, decoupling the build processes and gathering all compiled artifacts into a single unified directory.
 
 **Files:**
-- None (Build process in `e:\src\ai\terminal`)
+- Create: `E:\src\ai\con-drv\build.ps1`
+- Create: `E:\src\ai\con-drv\test.ps1`
+- Modify: `E:\src\ai\con-drv\CONTRIBUTING.md`
+- Modify: `E:\src\ai\con-drv\.gitignore`
+- Modify: `e:\src\ai\terminal\Directory.Build.props`
+- Modify: `e:\src\ai\terminal\Directory.Build.targets`
 
-- [ ] **Step 1: Open VS 2022 Developer Command Prompt**
-Ensure the environment is set up for MSBuild.
-- [ ] **Step 2: Build the solution**
-Run: `msbuild OpenConsole.sln /p:Configuration=Release /p:Platform=x64`
-- [ ] **Step 3: Verify build success**
-Confirm `bin/x64/Release/OpenConsole.exe` exists and the repository is in a clean, buildable state before making any modifications.
+- [x] **Step 1: Create `build.ps1`**
+Implement logic to natively resolve MSBuild via `vswhere` and build only the required C++ dependencies (bypassing the full UI build), followed by the Rust cargo build. Support parameters for `-Configuration`, `-Platform`, and `-Target` (Clean/Rebuild).
+- [x] **Step 2: Create `test.ps1`**
+Implement logic to execute TAEF C++ tests alongside Rust unit tests. Add support for the `-RunTests` filter, defaulting to `/select:not(@Name='*ScreenBufferTests*')` to safely skip the 15-minute execution matrix. Add timing logic.
+- [x] **Step 3: Modify C++ Terminal Targets**
+Inject MSBuild targets (`CopyArtifactsToConDrv`) to automatically copy `OpenConsole.exe`, `Conhost.Unit.Tests.dll`, and their PDBs directly into `con-drv\artifacts\$(Configuration)\$(Platform)\`.
+- [x] **Step 4: Update Documentation**
+Update `CONTRIBUTING.md` to reflect the script-based workflow and the `terminal` repository checkout requirements.
 
 ---
 
 ### Task 6.1: Update Rust ConDriver Flag (`con-drv` repo)
 
+**Status:** Completed
+**Description:** Renamed the telemetry argument from `--test-hook-pipe` to `--driver-pipe` in the Rust orchestrator to align with the target C++ implementation. Also verified that all tests correctly parse and assert the new flag.
+
 **Files:**
 - Modify: `E:\src\ai\con-drv\src\condriver\mod.rs`
 - Modify: `E:\src\ai\con-drv\tests\condriver_tests.rs`
 
-- [ ] **Step 1: Update format_command_line**
+- [x] **Step 1: Update format_command_line**
 In `ConDriver::format_command_line`, change `--test-hook-pipe` to `--driver-pipe`.
-- [ ] **Step 2: Write Tests** 
+- [x] **Step 2: Write Tests** 
 Update `test_command_line_formatting` in `condriver_tests.rs` to check for `--driver-pipe` instead of `--test-hook-pipe`.
-- [ ] **Step 3: Verify Tests** [ ] tests written, [ ] tests passing
+- [x] **Step 3: Verify Tests** [x] tests written, [x] tests passing
 Run `cargo test` in `con-drv` and verify all tests pass.
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 ```bash
 git add src/condriver/mod.rs tests/condriver_tests.rs
 git commit -m "feat(condriver): rename telemetry argument to --driver-pipe"
@@ -156,11 +169,11 @@ git commit -m "feat(host): extract TextBuffer GetPlainText and stream to driver 
 
 - [ ] **Step 1: Write the E2E test**
 Create `test_orchestrator_e2e_flow`. 
-1. Sideload the modified `OpenConsole.exe` from `C:\bin\x64\wterm\`.
+1. Sideload the modified `OpenConsole.exe` from `.\artifacts\Debug\x64\`.
 2. Spawn `con-drv` with `--link -q --script test.txt`.
 3. Assert the `ConDriver` receives the exact unencoded text from `OpenConsole.exe` over the `DriverHook` named pipe.
 - [ ] **Step 2: Verify Tests** [ ] tests written, [ ] tests passing
-Run: `cargo test --test whitebox_test -- --nocapture`
+Run: `.\test.ps1` or `cargo test --test whitebox_test -- --nocapture`
 Expected: PASS with clean text output demonstrating full TUI orchestration.
 - [ ] **Step 3: Commit**
 ```bash

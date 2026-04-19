@@ -13,8 +13,6 @@ windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_System_Pi
 clap = { version = "4.6.1", features = ["derive"] }
 
 [dev-dependencies]
-portable-pty = "0.9.0"
-sysinfo = "0.30"
 
 [lib]
 name = "run_driver"

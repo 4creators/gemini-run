@@ -23,37 +23,53 @@ This project follows a strict plan-driven development workflow:
 
 ## Build and Testing Requirements
 
-The Rust code is built with `cargo` and the C++ code in the terminal repository is built with Visual Studio 2022. Testing has strict requirements to ensure high quality and granular verification.
+This project uses `build.ps1` and `test.ps1` to orchestrate compilation and testing for both the Rust `con-drv` wrapper and the C++ Windows Terminal dependency.
 
-### Building Rust (ConDriver)
-```powershell
-cargo build
-```
+### Prerequisites
+1. **Rust (cargo):** Installed via [rustup.rs](https://rustup.rs/).
+2. **Visual Studio 2022:** Installed with the "Desktop development with C++" workload.
+3. **Terminal Dependency:** Clone `https://github.com/4creators/terminal.git` at `..\terminal` (relative to the main repo) and checkout the `master` branch.
 
-### Building C++ (Windows Terminal Hook)
-The project assumes the custom terminal repository (`terminal`) is located at `../terminal` relative to the main repo (side-by-side).
-In the terminal repo, we only need to build `OpenConsole.exe` and its dependencies. It is sufficient to build the host executable project:
+### Building
+The `build.ps1` script restores dependencies, compiles the necessary C++ components (skipping the full terminal UI), compiles Rust, and outputs artifacts to `.\artifacts\`.
+
 ```powershell
-msbuild ..\terminal\src\host\exe\Host.EXE.vcxproj /p:Configuration=Release /p:Platform=x64
+# Build Debug/x64 product code only (default)
+.\build.ps1
+
+# Build Release/x64 and include C++ test DLLs
+.\build.ps1 -c Release -BuildTests
+
+# Clean or rebuild artifacts
+.\build.ps1 -tgt Clean
+.\build.ps1 -c Release -tgt Rebuild
 ```
 
 ### Testing Setup (White-Box E2E)
-Our E2E tests require the custom-compiled Windows Terminal stack that supports the telemetry hook.
-1. Ensure you have built the custom `OpenConsole.exe` from the `../terminal` repository as described above.
-2. When running tests, the `ConDriver` natively orchestrates this custom executable to verify terminal interactions.
+Testing uses `test.ps1` to run Rust tests and C++ TAEF tests from the `.\artifacts\` directory.
+
+**TAEF Filtering:** By default, test runs use the TAEF filter `/select:not(@Name='*ScreenBufferTests*')` to skip the 15-minute screen buffer matrix. You can override this by passing a custom filter string to the `-rt` (RunTests) parameter.
+
+```powershell
+# Run Rust tests and default C++ tests (skips ScreenBufferTests)
+.\test.ps1
+
+# Build and run default tests
+.\build.ps1 -rt
+
+# Run tests with a custom TAEF filter (e.g., only ConsoleArgumentsTests)
+.\test.ps1 -rt "/name:ConsoleArgumentsTests*"
+
+# Build, run default tests, and output detailed execution timing (-t)
+.\build.ps1 -rt -t
+```
 
 ### Testing Mandates
-* **Prove Before Commit:** Before preparing any commit, **all new functionality must be proven to work with testing**. You cannot commit unverified code.
-* **All Tests Must Pass:** Ensure the entire test suite passes (`cargo test`) before pushing or creating a PR.
-* **Granular Testing:** Testing must be done in a granular way. Separate every feature and subfeature implemented into individual, focused tests. Do not write monolithic tests that check everything at once.
-* **Positive & Error Cases:** Tests must comprise both positive test cases (happy path) and error test cases to confirm graceful error handling.
-* **Test Location:** All tests and testing infrastructure **must be located in the `tests/` directory**.
-
-Run standard unit tests and the white-box orchestration tests:
-```powershell
-cargo test
-```
-*Note: We prefer `pwsh` (PowerShell Core) over Windows PowerShell.*
+* **Prove Before Commit:** All new functionality must be proven to work with tests before committing.
+* **All Tests Must Pass:** Ensure the test suite passes (`.\test.ps1`) before pushing.
+* **Focused Testing:** Write focused tests for specific features. Avoid monolithic tests.
+* **Positive & Error Cases:** Include both happy path and error handling test cases.
+* **Test Location:** All tests must reside in the `tests/` directory.
 
 ## Coding Standards & Commit Rules
 

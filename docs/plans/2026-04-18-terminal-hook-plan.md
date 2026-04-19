@@ -1,0 +1,169 @@
+# Task 6: Windows Terminal `DriverHook` Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**End Goal:** We want to seamlessly run the Gemini CLI (or other TUI agents in our stack) using `OpenConsole.exe` as the native execution host for TUI apps, and our Rust `ConDriver` as the programmatic driver. To achieve this, `OpenConsole.exe` must expose the pristine, unencoded `TextBuffer` state to `ConDriver` via a custom named pipe.
+
+**Architecture:** 
+1. **Rust Server (`con-drv`):** `ConDriver::spawn` is already implemented. It uses `CreateProcessW` with thread attribute lists for secure anonymous pipe inheritance (preventing buffer hangs) and creates the `\\.\pipe\terminal-telemetry-...` named pipe server.
+2. **C++ Client (`terminal` repo):** We will inject a `--driver-pipe` argument into `ConsoleArguments.cpp`. We will create a `DriverHook` C++ class (modeled after `VtIo.cpp`) that connects to this named pipe. We will hook the `SCREEN_INFORMATION` rendering lifecycle to extract plain text via `TextBuffer::GetPlainText` and stream it over the `DriverHook` pipe using `WriteFile`.
+
+**Tech Stack:** C++17, MSBuild/VS 2022, Windows API (Named Pipes), Rust.
+
+---
+
+### Task 6.-1: Build and Verify `OpenConsole.exe` Baseline
+
+**Files:**
+- None (Build process in `e:\src\ai\terminal`)
+
+- [ ] **Step 1: Open VS 2022 Developer Command Prompt**
+Ensure the environment is set up for MSBuild.
+- [ ] **Step 2: Build the solution**
+Run: `msbuild OpenConsole.sln /p:Configuration=Release /p:Platform=x64`
+- [ ] **Step 3: Verify build success**
+Confirm `bin/x64/Release/OpenConsole.exe` exists and the repository is in a clean, buildable state before making any modifications.
+
+---
+
+### Task 6.1: Update Rust ConDriver Flag (`con-drv` repo)
+
+**Files:**
+- Modify: `E:\src\ai\con-drv\src\condriver\mod.rs`
+- Modify: `E:\src\ai\con-drv\tests\condriver_tests.rs`
+
+- [ ] **Step 1: Update format_command_line**
+In `ConDriver::format_command_line`, change `--test-hook-pipe` to `--driver-pipe`.
+- [ ] **Step 2: Write Tests** 
+Update `test_command_line_formatting` in `condriver_tests.rs` to check for `--driver-pipe` instead of `--test-hook-pipe`.
+- [ ] **Step 3: Verify Tests** [ ] tests written, [ ] tests passing
+Run `cargo test` in `con-drv` and verify all tests pass.
+- [ ] **Step 4: Commit**
+```bash
+git add src/condriver/mod.rs tests/condriver_tests.rs
+git commit -m "feat(condriver): rename telemetry argument to --driver-pipe"
+```
+
+---
+
+### Task 6.2: Define the C++ CLI Argument (`terminal` repo)
+
+**Files:**
+- Modify: `e:\src\ai\terminal\src\host\ConsoleArguments.hpp`
+- Modify: `e:\src\ai\terminal\src\host\ConsoleArguments.cpp`
+- Modify: `e:\src\ai\terminal\src\host\ut_host\ConsoleArgumentsTests.cpp`
+
+- [ ] **Step 1: Add member variable to `ConsoleArguments.hpp`**
+Add `std::wstring _driverPipeName;` and a getter `const std::wstring& GetDriverPipeName() const noexcept { return _driverPipeName; }`.
+- [ ] **Step 2: Add constant to `ConsoleArguments.cpp`**
+Define `constexpr std::wstring_view DRIVER_PIPE_ARG{ L"--driver-pipe" };`.
+- [ ] **Step 3: Implement parsing logic & Pipe Creation**
+In `ConsoleArguments::ParseCommandline()`, add:
+```cpp
+else if (arg == DRIVER_PIPE_ARG)
+{
+    s_GetArgumentValue(args, _driverPipeName);
+}
+```
+- [ ] **Step 4: Write Tests** 
+Add a unit test in `src/host/ut_host/ConsoleArgumentsTests.cpp` to verify parsing of `--driver-pipe test-pipe`.
+- [ ] **Step 5: Verify Tests** [ ] tests written, [ ] tests passing
+Run the host unit tests via TAEF or VS Test Explorer to ensure they pass.
+- [ ] **Step 6: Commit**
+```bash
+git add src/host/ConsoleArguments.hpp src/host/ConsoleArguments.cpp src/host/ut_host/ConsoleArgumentsTests.cpp
+git commit -m "feat(host): add --driver-pipe CLI argument parser"
+```
+
+---
+
+### Task 6.3: Implement the C++ `DriverHook` Client (`terminal` repo)
+
+**Files:**
+- Create: `e:\src\ai\terminal\src\host\DriverHook.hpp`
+- Create: `e:\src\ai\terminal\src\host\DriverHook.cpp`
+- Modify: `e:\src\ai\terminal\src\host\host.vcxproj`
+
+- [ ] **Step 1: Define `DriverHook` class**
+Create a class (similar to `VtIo`) that manages a `wil::unique_hfile _hPipe` and a `std::string _buffer`.
+- [ ] **Step 2: Implement connection logic (`Initialize`)**
+```cpp
+void DriverHook::Initialize(const std::wstring& pipeName) {
+    _hPipe.reset(CreateFileW(pipeName.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+    if (!_hPipe) { /* Handle failure gracefully so terminal doesn't crash */ }
+}
+```
+- [ ] **Step 3: Implement streaming logic (`WriteStream`)**
+```cpp
+void DriverHook::WriteStream(const std::wstring_view text) {
+    if (!_hPipe) return;
+    std::string utf8Text = convertToUtf8(text); // Implement conversion
+    DWORD written = 0;
+    if (!WriteFile(_hPipe.get(), utf8Text.data(), utf8Text.size(), &written, nullptr)) {
+        if (GetLastError() == ERROR_BROKEN_PIPE) { _hPipe.reset(); }
+    }
+}
+```
+- [ ] **Step 4: Add to build system**
+Add `DriverHook.cpp` and `DriverHook.hpp` to the `host.vcxproj` project file.
+- [ ] **Step 5: Write Tests** 
+Create a mock test verifying `DriverHook` correctly writes to a dummy file handle without crashing on `ERROR_BROKEN_PIPE`.
+- [ ] **Step 6: Verify Tests** [ ] tests written, [ ] tests passing
+Compile `host.vcxproj` and ensure tests pass.
+- [ ] **Step 7: Commit**
+```bash
+git add src/host/DriverHook.* src/host/host.vcxproj
+git commit -m "feat(host): implement named pipe DriverHook client"
+```
+
+---
+
+### Task 6.4: Extract TextBuffer and Hook the Renderer (`terminal` repo)
+
+**Files:**
+- Modify: `e:\src\ai\terminal\src\renderer\base\Renderer.cpp` (or `src/host/screenInfo.cpp`)
+- Modify: `e:\src\ai\terminal\src\host\exe\exemain.cpp`
+
+- [ ] **Step 1: Wire up the argument in `exemain.cpp`**
+In `wWinMain`, if `args.GetDriverPipeName()` is not empty, initialize the global `DriverHook` instance.
+- [ ] **Step 2: Hook the Render Pipeline**
+In `Renderer::PaintFrame()`, check if the `DriverHook` is active and connected.
+- [ ] **Step 3: Extract Plain Text**
+```cpp
+// Example API usage from src/buffer/out/textBuffer.cpp:
+// Use GetPlainText over the viewport dimensions
+auto viewport = _pData->GetViewport();
+std::wstring screenText = _pData->GetTextBuffer().GetPlainText(viewport.Origin(), viewport.BottomRightExclusive());
+```
+- [ ] **Step 4: Stream the Text**
+Pass `screenText` to `DriverHook::WriteStream()`.
+- [ ] **Step 5: Write Tests** 
+Add tests verifying the rendering loop correctly triggers the hook when enabled and doesn't affect performance when disabled.
+- [ ] **Step 6: Verify Tests** [ ] tests written, [ ] tests passing
+Run the full test suite.
+- [ ] **Step 7: Commit**
+```bash
+git add src/renderer/base/Renderer.cpp src/host/exe/exemain.cpp
+git commit -m "feat(host): extract TextBuffer GetPlainText and stream to driver pipe"
+```
+
+---
+
+### Task 6.5: White-Box E2E Verification (`con-drv` repo)
+
+**Files:**
+- Create: `E:\src\ai\con-drv\tests\whitebox_test.rs`
+
+- [ ] **Step 1: Write the E2E test**
+Create `test_orchestrator_e2e_flow`. 
+1. Sideload the modified `OpenConsole.exe` from `C:\bin\x64\wterm\`.
+2. Spawn `con-drv` with `--link -q --script test.txt`.
+3. Assert the `ConDriver` receives the exact unencoded text from `OpenConsole.exe` over the `DriverHook` named pipe.
+- [ ] **Step 2: Verify Tests** [ ] tests written, [ ] tests passing
+Run: `cargo test --test whitebox_test -- --nocapture`
+Expected: PASS with clean text output demonstrating full TUI orchestration.
+- [ ] **Step 3: Commit**
+```bash
+git add tests/whitebox_test.rs
+git commit -m "test: add E2E white-box test for ConDriver orchestration"
+```

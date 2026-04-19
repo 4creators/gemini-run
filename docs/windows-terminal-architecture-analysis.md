@@ -1,6 +1,6 @@
 # Windows Terminal & ConPTY Architecture Analysis
 
-This document provides an architectural breakdown of the Microsoft Windows Terminal repository (`microsoft/terminal`), specifically focusing on the components required to build a custom white-box testing harness for CLI applications like `gemini-run`.
+This document provides an architectural breakdown of the Microsoft Windows Terminal repository (`microsoft/terminal`), specifically focusing on the components required to build a custom white-box testing harness for CLI applications like `con-drv`.
 
 Our goal is to understand how to bypass standard OS pipes (which fail with modern TUI applications that require a real pseudo-terminal) and instead interact programmatically with the true virtual screen state of the ConPTY engine.
 
@@ -46,7 +46,7 @@ To reliably test interactive TUI applications (like the Gemini CLI) without flak
    - When this argument is present, `OpenConsole.exe` will connect to the specified Named Pipe.
    - Inject a hook into the `hostlib` rendering pipeline that writes the raw text contents of the internal `TextBuffer` to the Named Pipe whenever the screen updates.
 
-2. **The Rust Test Harness (`gemini-run`):**
+2. **The Rust Test Harness (`con-drv`):**
    - The E2E test creates a Windows Named Pipe server.
    - The test spawns `OpenConsole.exe` directly via `std::process::Command`, passing standard PTY arguments (`--headless`) *and* our custom `--test-named-pipe` argument, instructing it to launch the target TUI app.
    - The Rust test listens on the Named Pipe, receiving the perfectly parsed, plain-text output of the terminal screen, allowing for 100% deterministic assertions on the UI state.

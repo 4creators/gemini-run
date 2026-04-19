@@ -1,6 +1,6 @@
 # Bypassing VT Encoding: The Clean-Text Extraction Strategy
 
-This document expands on our architectural analysis of the Windows Terminal (ConPTY) stack, focusing on how to programmatically extract the pristine, unencoded text representation of the virtual screen. This is crucial for building a robust CLI orchestrator (`gemini-run`) that can "read" the TUI state without the brittleness of parsing ANSI/Virtual Terminal (VT) escape sequences.
+This document expands on our architectural analysis of the Windows Terminal (ConPTY) stack, focusing on how to programmatically extract the pristine, unencoded text representation of the virtual screen. This is crucial for building a robust CLI orchestrator (`con-drv`) that can "read" the TUI state without the brittleness of parsing ANSI/Virtual Terminal (VT) escape sequences.
 
 ## The Problem with Standard ConPTY (`CreatePseudoConsole`)
 
@@ -111,7 +111,7 @@ Once the pseudoconsole is created, the system must set up bidirectional buffers 
     // ...
     ```
 
-If `gemini-run` acts as a standard ConPTY host, it is forced to read this VT-encoded stream from `_hOutput` and attempt to strip the sequences using complex regular expressions to find plain text like "Connected". This is error-prone and defeats the purpose of having a structured terminal emulator.
+If `con-drv` acts as a standard ConPTY host, it is forced to read this VT-encoded stream from `_hOutput` and attempt to strip the sequences using complex regular expressions to find plain text like "Connected". This is error-prone and defeats the purpose of having a structured terminal emulator.
 
 ## The "White-Box" Solution: Direct `TextBuffer` Extraction
 
@@ -138,7 +138,7 @@ We have full source access to the terminal repository. We will modify the `OpenC
 2.  **The Extraction Logic:** Hook into the main rendering loop (e.g., within `src/renderer/base/Renderer.cpp` or a custom `IRenderEngine`). If the test pipe is active, the engine will use `TextBufferTextIterator` (or iterate over `GetRowByOffset(y).GetText()`) to extract the pristine, plain-text characters exactly as they sit in memory.
 3.  **Streaming:** The engine writes this plain-text snapshot directly to the Windows Named Pipe whenever the screen updates.
 
-### Step 2: The Rust Orchestrator (`gemini-run`)
+### Step 2: The Rust Orchestrator (`con-drv`)
 
 Instead of using `portable-pty` or complex FFI bindings to load `OpenConsoleProxy.dll`, the Rust harness takes direct control of the process spawning.
 
@@ -158,4 +158,4 @@ Instead of using `portable-pty` or complex FFI bindings to load `OpenConsoleProx
 *   **No DLL Renaming Hacks:** We eliminate the need to rename `OpenConsoleProxy.dll` to `conpty.dll` to satisfy third-party crates.
 *   **No Proxy DLL Required:** We completely bypass the COM marshaling layer, launching the headless engine directly.
 *   **No Regex Stripping:** The orchestrator receives the exact `std::wstring` payload directly from the terminal's internal memory grid.
-*   **Foundation for Orchestration:** By establishing a clean, structured data feed from the terminal buffer, `gemini-run` transitions from a simple launcher into a powerful orchestrator capable of programmatically reading the screen and making intelligent decisions on behalf of the user.
+*   **Foundation for Orchestration:** By establishing a clean, structured data feed from the terminal buffer, `con-drv` transitions from a simple launcher into a powerful orchestrator capable of programmatically reading the screen and making intelligent decisions on behalf of the user.

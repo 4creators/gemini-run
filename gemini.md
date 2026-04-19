@@ -1,6 +1,6 @@
 # Gemini CLI Session Handover
 
-## Project: gemini-run
+## Project: con-drv
 **Goal:** A native Windows wrapper (Rust) to launch the Gemini CLI in an external Windows Terminal, seamlessly connected to an active VS Code instance via the Gemini CLI Companion extension.
 
 ### Current Status
@@ -12,7 +12,7 @@
 During our E2E testing attempts, we encountered several dead ends. To prevent future regression or evasion of the real end goal (verifying Gemini CLI successfully launches and connects to the IDE), adhere to these principles:
 
 1. **Why `sysinfo` is insufficient for E2E testing:**
-   Checking the environment variables of a spawned process using `sysinfo` only proves that `gemini-run` successfully *passed* the variable (`GEMINI_CLI_IDE_PID`) to the OS. It does **not** prove that the `gemini` CLI didn't crash upon startup, that it parsed the variable correctly, or that the IDE Companion extension was ready and successfully completed the handshake. A real E2E test must interact with the running CLI and verify its internal state (e.g., executing `/ide status` and reading the output).
+   Checking the environment variables of a spawned process using `sysinfo` only proves that `con-drv` successfully *passed* the variable (`GEMINI_CLI_IDE_PID`) to the OS. It does **not** prove that the `gemini` CLI didn't crash upon startup, that it parsed the variable correctly, or that the IDE Companion extension was ready and successfully completed the handshake. A real E2E test must interact with the running CLI and verify its internal state (e.g., executing `/ide status` and reading the output).
 
 2. **Why `SendKeys` / UI Automation is inadequate:**
    Using tools like `WScript.Shell.SendKeys` to inject keystrokes relies on the Windows GUI message pump. This requires the terminal window to be physically visible, focused, and uninterrupted on the desktop. It fails completely in headless CI/CD environments, is extremely prone to timing/race conditions (e.g., sending keys before the shell is ready to read them), and steals mouse/keyboard focus from the user.

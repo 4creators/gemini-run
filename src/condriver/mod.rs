@@ -8,7 +8,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 use regex::Regex;
 
-use windows::Win32::Foundation::{BOOL, HANDLE, CloseHandle};
+use windows::Win32::Foundation::{HANDLE, CloseHandle};
 use windows::Win32::Security::SECURITY_ATTRIBUTES;
 use windows::Win32::Storage::FileSystem::PIPE_ACCESS_INBOUND;
 use windows::Win32::System::Pipes::{
@@ -66,10 +66,10 @@ impl ConDriver {
 
         unsafe {
             let mut size: usize = 0;
-            let _ = InitializeProcThreadAttributeList(LPPROC_THREAD_ATTRIBUTE_LIST(std::ptr::null_mut()), 1, 0, &mut size);
+            let _ = InitializeProcThreadAttributeList(Some(LPPROC_THREAD_ATTRIBUTE_LIST(std::ptr::null_mut())), 1, None, &mut size);
             let mut lp_attribute_list_buffer = vec![0u8; size];
             let lp_attribute_list = LPPROC_THREAD_ATTRIBUTE_LIST(lp_attribute_list_buffer.as_mut_ptr() as *mut _);
-            InitializeProcThreadAttributeList(lp_attribute_list, 1, 0, &mut size)
+            InitializeProcThreadAttributeList(Some(lp_attribute_list), 1, None, &mut size)
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, format!("InitializeProcThreadAttributeList failed: {}", e)))?;
 
             let mut handles = [input_read.as_raw_handle() as isize, output_write.as_raw_handle() as isize];
@@ -95,7 +95,7 @@ impl ConDriver {
 
             CreateProcessW(
                 None,
-                PWSTR(cmd_line_vec.as_mut_ptr()),
+                Some(PWSTR(cmd_line_vec.as_mut_ptr())),
                 None,
                 None,
                 true,
@@ -259,7 +259,7 @@ impl ConDriver {
         let sa = SECURITY_ATTRIBUTES {
             nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
             lpSecurityDescriptor: std::ptr::null_mut(),
-            bInheritHandle: BOOL::from(true),
+            bInheritHandle: true.into(),
         };
 
         let mut h_read = HANDLE::default();

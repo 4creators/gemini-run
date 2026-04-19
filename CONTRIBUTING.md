@@ -30,6 +30,11 @@ This project uses `build.ps1` and `test.ps1` to orchestrate compilation and test
 2. **Visual Studio 2022:** Installed with the "Desktop development with C++" workload.
 3. **Terminal Dependency:** Clone `https://github.com/4creators/terminal.git` at `..\terminal` (relative to the main repo) and checkout the `master` branch.
 
+### Terminal Dependencies
+The custom C++ terminal utilizes a hybrid package management system. `build.ps1` handles these automatically:
+* **vcpkg (Manifest Mode):** Compiles static C++ libraries during MSBuild. Key dependencies include `fmt`, `ms-gsl`, `jsoncpp`, `cli11`, and `cmark`.
+* **NuGet:** Restores Microsoft frameworks and build tools before MSBuild execution. Key dependencies include `Microsoft.Taef` (testing), `Microsoft.UI.Xaml` (WinUI), and `Microsoft.Windows.CppWinRT`.
+
 ### Building
 The `build.ps1` script restores dependencies, compiles the necessary C++ components (skipping the full terminal UI), compiles Rust, and outputs artifacts to `.\artifacts\`.
 

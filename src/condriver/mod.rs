@@ -47,8 +47,14 @@ impl ConDriver {
         let (output_read, output_write) = Self::create_inheritable_pipe()?;
         let (telemetry_read, pipe_name) = Self::create_telemetry_pipe()?;
 
-        // Use the known custom build path for OpenConsole.exe
-        let open_console_path = r"C:\bin\x64\wterm\terminal-1.24.10621.0\OpenConsole.exe";
+        let current_exe = std::env::current_exe().unwrap_or_else(|_| std::path::PathBuf::from("."));
+        let mut base_dir = current_exe.parent().unwrap_or_else(|| std::path::Path::new(".")).to_path_buf();
+        // Fallback for when running via cargo vs running standard
+        if base_dir.ends_with("deps") { base_dir.pop(); }
+        if base_dir.ends_with("debug") || base_dir.ends_with("release") { base_dir.pop(); base_dir.pop(); }
+        
+        let open_console_path_buf = base_dir.join(r"artifacts\Debug\x64\OpenConsole.exe");
+        let open_console_path = open_console_path_buf.to_str().unwrap();
 
         let server_handle = input_read.as_raw_handle();
         let signal_handle = output_write.as_raw_handle();

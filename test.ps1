@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright © 2026 Jacek Błaszczyński
+
 <#
 .SYNOPSIS
 Runs the test suite for ConDriver and the compiled Windows Terminal components.
@@ -39,6 +42,7 @@ If specified, prints a summary of the time taken for each test stage. Aliases: -
 .\test.ps1 -t
 #>
 
+[CmdletBinding(PositionalBinding=$false)]
 param(
     [Alias("h", "help")]
     [switch]$ShowHelp,

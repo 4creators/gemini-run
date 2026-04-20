@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright © 2026 Jacek Błaszczyński
+
 <#
 .SYNOPSIS
 Builds the ConDriver Rust project and the essential Windows Terminal components.
@@ -54,6 +57,7 @@ If specified, prints a summary of the time taken for each stage of the script. A
 .\build.ps1 -rt -t
 #>
 
+[CmdletBinding(PositionalBinding=$false)]
 param(
     [Alias("h", "help")]
     [switch]$ShowHelp,
@@ -78,7 +82,7 @@ param(
     [Alias("t")]
     [switch]$ShowTiming,
 
-    [Parameter(ValueFromRemainingArguments=$true)]
+    [Parameter(ValueFromRemainingArguments=$true, Position=0)]
     [string[]]$FilterArgs
 )
 

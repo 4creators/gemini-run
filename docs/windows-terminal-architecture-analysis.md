@@ -37,16 +37,17 @@ The ConPTY (Console Pseudo-Terminal) architecture is highly modular, split into 
   - Statically links against `ConhostV2Lib.lib` to initialize the virtual screen and spin up the I/O threads.
 - **Testing Implication:** This is our primary injection point. By modifying `exemain.cpp` and the `ConsoleArguments` parser, we can introduce a custom testing flag (e.g., `--test-hook-pipe <name>`). This flag would instruct `OpenConsole.exe` to spin up a background thread, connect to a Windows Named Pipe created by our Rust test harness, and continuously dump the clean `TextBuffer` state to that pipe.
 
-## The Strategy: White-Box Testing via Named Pipes
+## The Implemented Strategy: True ConPTY Orchestration
 
-To reliably test interactive TUI applications (like the Gemini CLI) without flaky GUI automation (`SendKeys`) or brittle VT sequence regex parsing, we propose the following "White-Box" approach:
+Initial attempts to manually spoof standard anonymous pipes as `--server` and `--signal` arguments failed because `OpenConsole.exe` strictly validates that the server handle is a true kernel `\Device\ConDrv\Server` ALPC endpoint. Attempting to bypass this disables the `VtIo` engine entirely, breaking modern TUI applications.
 
-1. **Modify `OpenConsole.exe`:**
-   - Add a new command-line argument to the parser in `ConsoleArguments.cpp` (e.g., `--test-named-pipe`).
-   - When this argument is present, `OpenConsole.exe` will connect to the specified Named Pipe.
-   - Inject a hook into the `hostlib` rendering pipeline that writes the raw text contents of the internal `TextBuffer` to the Named Pipe whenever the screen updates.
+To reliably test interactive TUI applications (like the Gemini CLI), we implemented the following "White-Box" approach:
 
-2. **The Rust Test Harness (`con-drv`):**
-   - The E2E test creates a Windows Named Pipe server.
-   - The test spawns `OpenConsole.exe` directly via `std::process::Command`, passing standard PTY arguments (`--headless`) *and* our custom `--test-named-pipe` argument, instructing it to launch the target TUI app.
-   - The Rust test listens on the Named Pipe, receiving the perfectly parsed, plain-text output of the terminal screen, allowing for 100% deterministic assertions on the UI state.
+### 1. The C++ `DriverHook` (Terminal)
+- **Extended ConPTY API:** We modified `winconpty.dll` to expose `ConptyCreatePseudoConsoleEx`, which accepts an additional `driverPipeName` parameter. This securely negotiates the true kernel handles while silently appending our `--driver-pipe` argument to the headless `OpenConsole.exe` command line.
+- **ETW Telemetry Hook:** Inside `OpenConsole.exe`, we hooked the native `DoWriteConsole` dispatch mechanism (`_stream.cpp`). As text is written to the console buffer, it is instantly intercepted and transmitted as clean, unencoded UTF-8 text over a Named Pipe back to the orchestrator, and logged via ETW (`DriverHook_WriteStream_VT`).
+
+### 2. The Rust Orchestrator (`con-drv`)
+- **Native Invocation:** The Rust driver dynamically links against our custom `conpty.dll` (using the `conpty.lib` import library) to invoke `ConptyCreatePseudoConsoleEx`, securely spawning `OpenConsole.exe` with full TUI support.
+- **The VT Handshake (Crucial):** To prevent `OpenConsole` from blocking during boot (waiting up to 3000ms in `WaitUntilDA1`), the Rust orchestrator actively monitors the raw VT output pipe. When it detects the `\x1b[c` Device Attributes query, it immediately replies with Windows Terminal's exact capabilities (`\x1b[?61;4;6;7;14;21;22;23;24;28;32;42;52c`, etc.). This instantly unblocks the console, allowing it to flush the TUI screen state.
+- **Dynamic Keystrokes:** The orchestrator can dynamically parse user keybindings (e.g., `.gemini/keybindings.json`) to determine the correct submission bytes (like `enter` vs `ctrl+y`) and inject them directly into the ConPTY input pipe, seamlessly driving complex applications like `gemini.cmd -i`.

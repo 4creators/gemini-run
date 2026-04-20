@@ -82,3 +82,37 @@ pub fn find_windows_terminal_exe() -> Option<std::path::PathBuf> {
     }
     None
 }
+
+pub fn resolve_submit_keystroke() -> u8 {
+    let default_submit = b'\r'; // 0x0D
+    
+    let Ok(home) = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")) else {
+        return default_submit;
+    };
+    
+    let path = std::path::PathBuf::from(home).join(".gemini").join("keybindings.json");
+    if let Ok(content) = std::fs::read_to_string(path) {
+        if let Ok(json) = serde_json::from_str::<serde_json::Value>(&content) {
+            if let Some(arr) = json.as_array() {
+                for item in arr {
+                    if let (Some(cmd), Some(key)) = (item.get("command").and_then(|v| v.as_str()), item.get("key").and_then(|v| v.as_str())) {
+                        if cmd == "input.submit" {
+                            let key = key.to_lowercase();
+                            if key == "enter" || key == "return" {
+                                return b'\r';
+                            } else if key.starts_with("ctrl+") && key.len() == 6 {
+                                let c = key.chars().last().unwrap();
+                                if c.is_ascii_alphabetic() {
+                                    // Calculate the control character byte (e.g., 'a' is 1, 'y' is 25)
+                                    return (c as u8 - b'a') + 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    
+    default_submit
+}

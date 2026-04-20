@@ -50,9 +50,12 @@ fn main() {
                 log_targets.push(LogTarget::Console);
             }
 
-            match run_driver::condriver::ConDriver::spawn(&target_cmd, &cli.args, log_targets) {
+            let open_console_path = std::env::var("CONDRV_OPENCONSOLE_PATH")
+                .unwrap_or_else(|_| "OpenConsole.exe".to_string());
+
+            match run_driver::condriver::ConDriver::spawn(&open_console_path, &target_cmd, &cli.args, log_targets) {
                 Ok(mut driver) => {
-                    let submit_byte = resolve_submit_keystroke();
+                    let submit_byte = run_driver::resolve_submit_keystroke();
 
                     // Execute Script if provided
                     if let Some(script_path) = &cli.script {
@@ -126,38 +129,4 @@ fn main() {
         }
         std::process::exit(1);
     }
-}
-
-fn resolve_submit_keystroke() -> u8 {
-    let default_submit = b'\r'; // 0x0D
-    
-    let Ok(home) = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")) else {
-        return default_submit;
-    };
-    
-    let path = std::path::PathBuf::from(home).join(".gemini").join("keybindings.json");
-    if let Ok(content) = std::fs::read_to_string(path) {
-        if let Ok(json) = serde_json::from_str::<serde_json::Value>(&content) {
-            if let Some(arr) = json.as_array() {
-                for item in arr {
-                    if let (Some(cmd), Some(key)) = (item.get("command").and_then(|v| v.as_str()), item.get("key").and_then(|v| v.as_str())) {
-                        if cmd == "input.submit" {
-                            let key = key.to_lowercase();
-                            if key == "enter" || key == "return" {
-                                return b'\r';
-                            } else if key.starts_with("ctrl+") && key.len() == 6 {
-                                let c = key.chars().last().unwrap();
-                                if c.is_ascii_alphabetic() {
-                                    // Calculate the control character byte (e.g., 'a' is 1, 'y' is 25)
-                                    return (c as u8 - b'a') + 1;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    
-    default_submit
 }

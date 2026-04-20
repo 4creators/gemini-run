@@ -36,7 +36,7 @@ The custom C++ terminal utilizes a hybrid package management system. `build.ps1`
 * **NuGet:** Restores Microsoft frameworks and build tools before MSBuild execution. Key dependencies include `Microsoft.Taef` (testing), `Microsoft.UI.Xaml` (WinUI), and `Microsoft.Windows.CppWinRT`.
 
 ### Building
-The `build.ps1` script restores dependencies, compiles the necessary C++ components (skipping the full terminal UI), compiles Rust, and outputs artifacts to `.\artifacts\`.
+The `build.ps1` script restores dependencies, compiles the necessary C++ components (specifically `OpenConsole.exe` and its companion `winconpty.dll` ConPTY engine, skipping the full terminal UI), compiles Rust, and outputs artifacts to `.\artifacts\`.
 
 ```powershell
 # Build Debug/x64 product code only (default)

@@ -186,6 +186,15 @@ if ($LASTEXITCODE -ne 0) {
     Pop-Location
     exit $LASTEXITCODE
 }
+
+$conptyProj = "src\winconpty\dll\winconptydll.vcxproj"
+Write-Host " -> Compiling $conptyProj (ConPTY Library) - Target: $Target" -ForegroundColor DarkGray
+& $msbuild $conptyProj /t:$Target /p:Configuration=$Configuration /p:Platform=$Platform /p:SolutionDir=$terminalRoot /p:ConDrvDirName=$conDrvDirName
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "Failed to build $conptyProj ($Configuration|$Platform)"
+    Pop-Location
+    exit $LASTEXITCODE
+}
 $stageTimer.Stop()
 $timings["C++ Product Build"] = $stageTimer.Elapsed
 

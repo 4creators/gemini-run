@@ -64,6 +64,7 @@ fn test_keystroke_pipe_flow() {
         log_targets: vec![],
         internal_accumulator: String::new(),
         memory_log: vec![],
+        hpcon: None,
     };
 
     driver.send_keystroke(b"hello\x19").unwrap();
@@ -95,6 +96,7 @@ fn test_handle_lifecycle_on_drop() {
             log_targets: vec![],
             internal_accumulator: String::new(),
             memory_log: vec![],
+            hpcon: None,
         };
         
         let mut flags = 0u32;
@@ -122,6 +124,7 @@ fn test_prompt_detection_success() {
         log_targets: vec![],
         internal_accumulator: String::new(),
         memory_log: vec![],
+        hpcon: None,
     };
 
     // Simulate target-cli sending text then a prompt
@@ -147,6 +150,7 @@ fn test_wait_for_idle_multi_part_read() {
         log_targets: vec![],
         internal_accumulator: String::new(),
         memory_log: vec![],
+        hpcon: None,
     };
 
     write_end.write_all(b"Part 1... ").unwrap();
@@ -179,6 +183,7 @@ fn test_logging_to_memory() {
         log_targets: vec![run_driver::condriver::args::LogTarget::Memory(100)],
         internal_accumulator: String::new(),
         memory_log: vec![],
+        hpcon: None,
     };
 
     write_end.write_all(b"data-chunk").unwrap();
@@ -206,6 +211,7 @@ fn test_logging_to_file() {
         log_targets: vec![run_driver::condriver::args::LogTarget::File(temp_log.to_string_lossy().to_string())],
         internal_accumulator: String::new(),
         memory_log: vec![],
+        hpcon: None,
     };
 
     write_end.write_all(b"persisted-data").unwrap();
@@ -371,6 +377,7 @@ fn test_wait_for_idle_timeout() {
         log_targets: vec![],
         internal_accumulator: String::new(),
         memory_log: vec![],
+        hpcon: None,
     };
 
     // Never write the prompt to simulate a timeout
@@ -391,6 +398,7 @@ fn test_output_drainer_functionality() {
         log_targets: vec![],
         internal_accumulator: String::new(),
         memory_log: vec![],
+        hpcon: None,
     };
 
     driver.spawn_output_drainer();

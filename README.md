@@ -13,7 +13,7 @@ To help new contributors navigate the project, here is a high-level overview of 
 
 - `src/main.rs`: The main entry point. Handles CLI parsing and routes execution to the standard launcher or the orchestrator.
 - `src/lib.rs`: Core library definitions and module exports.
-- `src/condriver/`: The Console Driver (`condriver`) module. This is the heart of the "White-Box" process orchestration, implementing the custom named pipe telemetry and prompt detection logic.
+- `src/condriver/`: The Console Driver (`condriver`) module. This is the heart of the "White-Box" process orchestration. It dynamically loads our custom `winconpty.dll` to spawn the `OpenConsole.exe` ConPTY engine, implementing the custom named pipe telemetry and prompt detection logic.
 - `src/bin/`: Additional standalone binaries or helper scripts.
 - `docs/`: In-depth architectural analysis and design specifications.
   - `docs/specs/`: Technical specifications for features (e.g., `condriver` design).

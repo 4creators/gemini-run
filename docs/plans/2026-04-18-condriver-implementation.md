@@ -81,17 +81,20 @@ git commit -m "feat: implement condriver infrastructure, CLI integration, and pr
 
 ### Task 6: White-Box E2E Verification
 
+**Status:** Completed
+**Description:** Created E2E test verifying ConPTY orchestration and TUI interaction. Implemented WT-like DA1, DA2, DA3, and VT52 handshakes in `spawn_output_drainer`. Successfully intercepted `gemini.cmd -i` interface text output and injected dynamic keystrokes via named pipe.
+
 **Files:**
 - Create: `tests/whitebox_test.rs`
 
-- [ ] **Step 1: Write the test**                                        [ ] tests written, [ ] tests passing
+- [x] **Step 1: Write the test**                                        [x] tests written, [x] tests passing
 The test should spawn the runner with `--link -q -- -i`, send interactive commands, and assert that the clean telemetry contains the expected status.
 
-- [ ] **Step 2: Run and verify**
+- [x] **Step 2: Run and verify**
 Run: `cargo test --test whitebox_test -- --nocapture`
 Expected: PASS with clean text output.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 ```bash
 git add tests/whitebox_test.rs
 git commit -m "test: add E2E white-box test for condriver orchestration"

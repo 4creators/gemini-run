@@ -147,6 +147,11 @@ $timings["C++ TAEF Tests"] = $stageTimer.Elapsed
 
 $stageTimer.Restart()
 Write-Host "`n=== Running ConDriver Tests (Rust) ===" -ForegroundColor Cyan
+
+# Inject dynamic OpenConsole path for the Rust integration tests
+$openConsolePath = Resolve-Path ".\artifacts\$Configuration\$Platform\OpenConsole.exe" -ErrorAction Stop
+$env:CONDRV_OPENCONSOLE_PATH = $openConsolePath.Path
+
 $cargoArgs = @("test")
 if ($Configuration -eq "Release") {
     $cargoArgs += "--release"
